@@ -1,0 +1,19 @@
+DONNÉES FICTIVES · exercice pédagogique MD5 · toute ressemblance serait fortuite
+
+Ce dossier simule « tout ce que Bruno a dans son ordinateur » : c'est ce que votre copilote doit absorber.
+Rien n'est propre, et c'est voulu.
+
+01-Tableurs-de-Bruno : suivi des devis 2026 (dates, montants et statuts saisis de dix façons, doublons, lignes vides), planning des poses.
+02-Comptabilite : export du cabinet comptable (CSV ; séparateur point-virgule, décimales à virgule, encodage latin-1).
+03-Factures-fournisseurs-scannees : 6 factures scannées de travers, à faire lire par OCR ou par un LLM multimodal.
+04-Devis-anciens : 5 devis PDF à la mise en page changeante, TVA parfois incohérente.
+05-Notes-de-chantier : notes en vrac et un mémo vocal transcrit.
+À croiser avec referentiels-ateliers-michel.xlsx (produits, règles RGE et TVA, accords fournisseurs).
+
+Pistes :
+1. Nettoyer et normaliser le suivi des devis (dates, montants, statuts, doublons) et le charger en SQL.
+2. Extraire les factures scannées (OCR ou LLM vision) et rapprocher chaque ligne d'un produit du référentiel.
+3. Rapprocher la comptabilité des devis signés : quel chiffre d'affaires est réellement encaissé ?
+4. Détecter les anomalies : devis à 5,5 % sans attestation, accord fournisseur non appliqué, heures de pose dépassées.
+5. Transformer les notes de chantier en fiches de pré-devis structurées, validées par Bruno.
+6. Tout relier dans le graphe : client, chantier, ouvrage, produit, fournisseur, règle, facture.
