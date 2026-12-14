@@ -1,0 +1,4 @@
+openpyxl>=3.1
+SQLAlchemy>=2.0
+psycopg[binary]>=3.1   # uniquement pour Supabase/PostgreSQL
+pytest>=8
