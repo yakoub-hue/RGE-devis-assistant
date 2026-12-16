@@ -155,6 +155,74 @@ anomalie = Table(
 )
 
 
+# ---------------------------------------------------------------- étape 2 : documents extraits (PDF, scans, notes)
+facture_fournisseur = Table(  # factures scannées (extraction LLM vision ou vérité terrain)
+    "facture_fournisseur", metadata,
+    Column("numero", String(30), primary_key=True),
+    Column("fichier", String(120), nullable=False),
+    Column("fournisseur_brut", String(80)),               # tel qu'imprimé : 'KPRO Menuiseries'
+    Column("fournisseur_id", String(80), ForeignKey("fournisseur.id")),  # NULL = hors référentiel
+    Column("date_facture", Date),
+    Column("total_ht", Float),
+    Column("tva_pct", Float),
+    Column("total_ttc", Float),
+    Column("mention", String(80)),                        # 'PAYÉ', 'voir avoir', 'payé chq 12/03'
+    Column("methode", String(20), nullable=False),        # llm / verite_terrain
+    Column("modele", String(60)),
+)
+
+facture_ligne = Table(
+    "facture_ligne", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("numero_facture", String(30), ForeignKey("facture_fournisseur.numero"), nullable=False),
+    Column("ref_fournisseur", String(40)),
+    Column("libelle", String(80)),                        # désignation imprimée
+    Column("libelle_bruno", String(80), ForeignKey("produit_bruno.libelle")),  # rapprochement
+    Column("quantite", Integer),
+    Column("pu_ht", Float),
+)
+
+devis_pdf = Table(  # anciens devis PDF (texte natif : extraction déterministe, pas de LLM)
+    "devis_pdf", metadata,
+    Column("fichier", String(120), primary_key=True),
+    Column("numero_brut", String(30)),
+    Column("numero", String(20)),                         # normalisé D2026-NNN
+    Column("client_nom", String(120)),
+    Column("client_id", Integer, ForeignKey("client.id")),
+    Column("ville", String(80)),
+    Column("total_ht", Float),
+    Column("tva_pct", Float),
+    Column("tva_montant", Float),
+    Column("total_ttc", Float),
+    Column("pose_ht", Float),                             # NULL si 'Pose incluse ?'
+    Column("attestation_fournie", Boolean),               # NULL si non mentionné
+)
+
+devis_pdf_ligne = Table(
+    "devis_pdf_ligne", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("fichier", String(120), ForeignKey("devis_pdf.fichier"), nullable=False),
+    Column("libelle", String(80), ForeignKey("produit_bruno.libelle")),
+    Column("quantite", Integer),
+    Column("montant_ht", Float),
+)
+
+pre_devis = Table(  # fiches de pré-devis issues des notes de chantier (statut brouillon tant que Bruno ne valide pas)
+    "pre_devis", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("source", String(120), nullable=False),        # note_01.txt ou 'saisie'
+    Column("client_nom", String(120)),
+    Column("client_id", Integer, ForeignKey("client.id")),
+    Column("texte_note", Text, nullable=False),
+    Column("faits_json", Text, nullable=False),           # faits extraits (logement, étage, dépose...)
+    Column("calcul_json", Text, nullable=False),          # lignes chiffrées + TVA + majorations (moteur de règles)
+    Column("questions_json", Text),                       # points à éclaircir avec le client
+    Column("total_ht", Float),
+    Column("methode", String(20), nullable=False),        # llm / regles
+    Column("statut", String(20), nullable=False, default="brouillon"),  # brouillon / valide / rejete
+)
+
+
 def get_engine(url: str | None = None):
     url = url or os.getenv("DATABASE_URL") or DEFAULT_URL
     if url.startswith("sqlite"):
