@@ -34,7 +34,7 @@ def main():
     ok_champs = tot_champs = ok_lignes = tot_lignes = 0
     for f in sorted((DONNEES / "03-Factures-fournisseurs-scannees").glob("*.jpg")):
         from extract.factures import SYSTEM, USER
-        res = llm.complete_json(SYSTEM, USER, image=f)
+        res = llm.complete_json(SYSTEM, USER, image=f, tache="eval_factures")
         ref = VERITE[cle_fichier(f)]
         erreurs = [c for c in CHAMPS if not egal(res.get(c), ref[c])]
         ok_champs += len(CHAMPS) - len(erreurs)
@@ -44,6 +44,7 @@ def main():
         ok_lignes += len(lignes_llm & lignes_ref)
         tot_lignes += len(lignes_ref)
         print(f"{f.name:<36} champs KO : {erreurs or '-'}  lignes : {len(lignes_llm & lignes_ref)}/{len(lignes_ref)}")
+    llm.vider_journal()
     print(f"\nModèle {llm.config()['model']} : champs {ok_champs}/{tot_champs} "
           f"({ok_champs / tot_champs:.0%}), lignes {ok_lignes}/{tot_lignes} ({ok_lignes / tot_lignes:.0%})")
 

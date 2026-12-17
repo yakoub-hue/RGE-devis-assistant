@@ -106,7 +106,17 @@ def extraire_regles(texte: str, clients: list[str], type_client: dict[str, str])
 
 def extraire(texte: str, libelles: list[str], clients: list[str], type_client: dict[str, str]) -> tuple[dict, str]:
     if llm.disponible():
-        data = llm.complete_json(SYSTEM, prompt(texte, libelles, clients))
+        try:
+            data = llm.complete_json(SYSTEM, prompt(texte, libelles, clients), tache="note_chantier")
+            data.setdefault("faits", {})
+            if not isinstance(data["faits"], dict) or not isinstance(data.get("lignes", []), list):
+                raise ValueError("format inattendu")
+            data["lignes"] = [l for l in data.get("lignes", []) if isinstance(l, dict)]
+            for k in ("etage_sans_ascenseur", "depose_totale", "hyper_centre"):
+                data["faits"][k] = bool(data["faits"].get(k))
+        except Exception as e:  # noqa: BLE001
+            print(f"  [LLM] note : {e} -> repli sur la lecture par règles")
+            return extraire_regles(texte, clients, type_client), "regles"
         data.setdefault("questions", [])
         for l in data.get("lignes", []):           # garde-fou : libellé hors catalogue -> signalé
             if l.get("libelle") not in libelles:
