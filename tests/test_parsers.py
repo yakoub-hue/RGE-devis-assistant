@@ -73,3 +73,12 @@ def test_quantites():
     # 2 baies à 2380 = 4760 (devis D2026-010)
     assert quantites_possibles(4760, [2380]) == [(2,)]
     assert quantites_possibles(100, [2380]) == []
+
+
+def test_parse_date_iso_accords():
+    """Les dates de fin d'accord du référentiel sont au format ISO : elles étaient perdues."""
+    from datetime import date
+
+    from etl.parsers import parse_date
+    assert parse_date("2026-12-31") == (date(2026, 12, 31), False)
+    assert parse_date("2026-02-30") == (None, False)
