@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from domaine.regles import Contexte, Moteur, parse_seuil
 from extract.devis_pdf import numero_normalise, parser_texte
@@ -154,3 +154,35 @@ def test_graphe(base):
         assert len({(r["a"], r["b"]) for r in rows}) == len(rows), t
     q = requetes(g)
     assert q[0][0].startswith("MATCH (n) DETACH DELETE") and all("$rows" in c for c, p in q if p)
+
+
+def test_ontologie_kit_md5(base):
+    """Les 9 concepts du kit sont des nœuds, reliés comme dans l'ontologie de départ."""
+    from graph.build import construire
+    with base.connect() as cx:
+        g = construire(cx)
+    n, l = g.stats()["noeuds"], g.stats()["liens"]
+    for concept in ("Chantier", "Ouvrage", "Produit", "Categorie", "Fournisseur", "Accord", "Regle", "Devis"):
+        assert n.get(concept), concept
+    for rel in ("CONTIENT (Chantier->Ouvrage)", "APPARTIENT_A (Produit->Categorie)", "S_APPLIQUE_A (Regle->Categorie)",
+                "A_NEGOCIE (Fournisseur->Accord)", "CHIFFRE (Devis->Chantier)", "FOURNI_PAR (Produit->Fournisseur)"):
+        assert l.get(rel), rel
+    assert g.noeuds["Accord"]["ACCORD-K-Line"]["date_fin"] == "2026-12-31"     # dates ISO enfin lues
+    assert "Accords_Fournisseurs" in g.noeuds["Accord"]["ACCORD-K-Line"]["source"]
+    assert "Regles_RGE_2026" in g.noeuds["Regle"]["RGE-FEN-01"]["source"]
+
+
+def test_pipeline_si_absent_conserve_les_saisies(base):
+    from sqlalchemy import text as t
+
+    import pipeline
+    with base.begin() as cx:
+        cx.execute(t("INSERT INTO pre_devis (source, texte_note, faits_json, calcul_json, methode, statut) "
+                     "VALUES ('saisie', 'test', '{}', '{}', 'regles', 'brouillon')"))
+    pipeline.main(["--si-absent", "--sans-graphe"])
+    with base.connect() as cx:
+        assert cx.execute(t("SELECT COUNT(*) FROM pre_devis WHERE source = 'saisie' AND texte_note = 'test'")).scalar() == 1
+    from extract import run_extract
+    run_extract.main()                                    # même une ré-extraction garde les saisies
+    with base.connect() as cx:
+        assert cx.execute(t("SELECT COUNT(*) FROM pre_devis WHERE texte_note = 'test'")).scalar() == 1
