@@ -16,6 +16,7 @@ from graph.build import KEYS, construire  # noqa: E402
 engine = get_engine()
 metadata.create_all(engine)
 _verrou = threading.Lock()
+_verrou_neo4j = threading.Lock()
 _cache: dict = {}
 
 
@@ -29,6 +30,40 @@ def moteur():
 
 def invalider_graphe():
     _cache.pop("graphe", None)
+
+
+def invalider_referentiel():
+    _cache.pop("moteur", None)
+    invalider_graphe()
+
+
+def synchroniser_neo4j(attendre: bool = False):
+    """Recharge Neo4j depuis SQL (pré-devis créé/validé, référentiel modifié) sans bloquer la requête.
+
+    Le graphe fait moins de 2 000 nœuds : un rechargement complet prend environ une seconde et
+    garantit que Neo4j et SQL ne divergent jamais."""
+    drv = neo4j()
+    if drv is None:
+        return
+
+    def tache():
+        from graph.load import requetes
+        try:
+            with _verrou_neo4j, engine.connect() as cx, drv.session() as session:
+                for cypher, params in requetes(construire(cx)):
+                    session.run(cypher, params).consume()
+        except Exception as e:  # noqa: BLE001 - la synchro ne doit jamais casser l'API
+            print(f"[neo4j] synchronisation échouée : {e}")
+
+    t = threading.Thread(target=tache, daemon=True)
+    t.start()
+    if attendre:
+        t.join()
+
+
+def apres_modification(referentiel: bool = False):
+    invalider_referentiel() if referentiel else invalider_graphe()
+    synchroniser_neo4j()
 
 
 # ------------------------------------------------------------------ Neo4j (facultatif)
@@ -128,4 +163,5 @@ def graphe() -> GrapheMemoire:
         return _cache["graphe"]
 
 
-__all__ = ["engine", "moteur", "graphe", "neo4j", "cypher_lecture", "invalider_graphe", "KEYS"]
+__all__ = ["engine", "moteur", "graphe", "neo4j", "cypher_lecture", "invalider_graphe", "invalider_referentiel",
+           "synchroniser_neo4j", "apres_modification", "KEYS"]
