@@ -46,7 +46,8 @@ def baseline(question: str) -> str:
     return f"{r.get('reponse', '')} (source : {r.get('source', '')})"
 
 
-def main(argv=None):
+def main(argv=None, ecrire: bool = True):
+    """ecrire=False : les tests mesurent sans écraser les preuves enregistrées dans eval/."""
     argv = argv if argv is not None else sys.argv[1:]
     from api.graphrag import repondre
     from extract import llm
@@ -84,7 +85,8 @@ def main(argv=None):
         md.append("_Comparaison « tableur dans un prompt » non exécutée : relancer avec `--baseline` et une clé LLM._")
     llm.vider_journal()
     sortie = "resultats.md" if jeu == "bruno" else f"resultats_{jeu}.md"
-    (ICI / sortie).write_text("\n".join(md) + "\n", encoding="utf-8")
+    if ecrire:
+        (ICI / sortie).write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"\nCopilote : {score_j}/{n} justes, {score_s}/{n} sourcées -> eval/{sortie}")
     return score_j, score_s
 

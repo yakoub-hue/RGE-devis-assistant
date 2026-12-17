@@ -172,5 +172,5 @@ def test_agent_a_outils(client, monkeypatch):
 def test_evaluation_10_questions(client):
     """Preuve rejouable : 10 questions de Bruno, réponses justes ET sourcées."""
     from eval.run import main
-    justes, sourcees = main([])
+    justes, sourcees = main([], ecrire=False)
     assert (justes, sourcees) == (10, 10)
