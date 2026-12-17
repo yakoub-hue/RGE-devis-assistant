@@ -62,7 +62,7 @@ def main(argv=None, ecrire: bool = True):
     jeu = argv[argv.index("--jeu") + 1] if "--jeu" in argv else "bruno"
     questions = json.loads((ICI / JEUX[jeu]).read_text(encoding="utf-8"))["questions"]
     avec_baseline = "--baseline" in argv and llm.disponible()
-    lignes, score_j, score_s, score_b = [], 0, 0, 0
+    lignes, score_j, score_s, score_b, echecs = [], 0, 0, 0, []
     for q in questions:
         t0 = time.perf_counter()
         r = repondre(q["question"])
@@ -70,6 +70,10 @@ def main(argv=None, ecrire: bool = True):
         juste, source = noter(r["reponse"], r.get("sources", []), q)
         score_j += juste
         score_s += source
+        if not (juste and source):          # trace de l'échec : on garde ce que le copilote a vraiment répondu
+            outils = ", ".join(o["outil"] for o in r.get("outils", []))
+            echecs.append(f"- **Q{q['id']}** ({r['methode']}{' : ' + outils if outils else ''}) : "
+                          + r["reponse"].replace("\n", " ")[:300] + f" — sources : {r.get('sources', [])[:3]}")
         b = ""
         if avec_baseline:
             rb = baseline(q["question"])
@@ -93,6 +97,8 @@ def main(argv=None, ecrire: bool = True):
         md.append("_Comparaison « tableur dans un prompt » non exécutée : relancer avec `--baseline` et une clé LLM._")
     llm.vider_journal()
     sortie = "resultats.md" if jeu == "bruno" else f"resultats_{jeu}.md"
+    if echecs:
+        md += ["", "## Réponses en échec (pour analyse)", *echecs]
     if ecrire:
         (ICI / sortie).write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"\nCopilote : {score_j}/{n} justes, {score_s}/{n} sourcées -> eval/{sortie}")
