@@ -160,7 +160,7 @@ def test_agent_a_outils(client, monkeypatch):
             '"lignes": [{"libelle": "Fenêtre PVC 2 vantaux", "quantite": 3}, {"libelle": "Jacuzzi", "quantite": 1}], '
             '"questions": []}'}}]},
     ])
-    monkeypatch.setattr(llm, "chat", lambda messages, tools: next(tours))
+    monkeypatch.setattr(llm, "chat", lambda messages, tools, **kw: next(tours))
     pd = client.post("/api/pre-devis", json={"texte": "Mme Chauvin, maison ancienne, 3 fenêtres pvc"}).json()
     assert pd["methode"] == "agent"
     assert [t["outil"] for t in pd["faits"]["trace_agent"]] == ["catalogue", "regle_tva", "soumettre_pre_devis"]
