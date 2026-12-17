@@ -3,10 +3,10 @@
 Stratégie en cascade (du moins cher au plus cher) :
   1. requêtes nommées : la question est reconnue (TVA d'un produit, devis, client, accords,
      remises, risques, CA, poses, brief) -> réponse exacte, instantanée, gratuite, sans LLM ;
-  2. GraphRAG : sinon, si LLM + Neo4j sont disponibles, le LLM écrit une requête Cypher
-     (lecture seule, vérifiée), on l'exécute, puis le LLM rédige la réponse à partir des
-     résultats uniquement ;
-  3. aide : sinon, exemples de questions reconnues.
+  2. agent à outils (GPT-6 Luna) : sinon, le LLM choisit parmi ces mêmes requêtes (et, si Neo4j est là,
+     un outil GraphRAG text-to-Cypher en lecture seule), puis rédige à partir des seuls résultats.
+     Les sources renvoyées sont celles des outils réellement appelés ;
+  3. aide : sinon (pas de clé), exemples de questions reconnues.
 
 Chaque réponse renvoie `sources` : les fichiers, onglets, lignes et relations du graphe qui la
 justifient (règle du kit : « une affirmation sans preuve ne compte pas »).
@@ -55,21 +55,35 @@ def _source_regle(code: str | None) -> str | None:
 
 
 _MOTS_VIDES = {"pour", "avec", "dans", "est", "elle", "quel", "quelle", "taux", "eligible", "sans", "chez",
-               "mairie", "maison", "porte", "fenetre", "fenetres", "volet", "volets", "baie", "alu", "bois", "pvc"}
+               "mairie", "maison", "porte", "fenetre", "fenetres", "volet", "volets", "baie", "alu", "bois", "pvc",
+               "modele", "profil", "ouvrant", "vantail", "vantaux", "double", "mesure", "entree", "integrees"}
+
+
+def _jetons(texte: str) -> set[str]:
+    """Mots significatifs : 5 lettres et plus, ou codes courts avec chiffre (« ID4 », « 72mm »)."""
+    return {w for w in cle(texte).split()
+            if w not in _MOTS_VIDES and (len(w) >= 5 or (len(w) >= 3 and any(c.isdigit() for c in w)))}
 
 
 def _produit_dans(question: str) -> tuple[str, str | None] | None:
     """Repère un produit dans la question -> (nom affiché, référence du référentiel).
 
-    1. un mot propre à un produit du référentiel (« solaire », « dressing », « galandage »...) -> ce produit ;
+    1. des mots propres à un produit du référentiel (« solaire », « ID4 », « dressing », « Graphik »)
+       ou son fournisseur : le produit qui en partage le plus l'emporte (égalité = pas de choix) ;
     2. sinon le vocabulaire de Bruno (mêmes motifs que la lecture des notes de chantier)."""
     m = deps.moteur()
-    mots = {w for w in cle(question).split() if len(w) >= 5 and w not in _MOTS_VIDES}
+    mots = _jetons(question)
     vocab_bruno = {w for lib in m.tarifs_bruno for w in cle(lib).split()}
+    scores = []
     for ref, p in m.produits.items():
-        distinctifs = {w for w in cle(p["designation"]).split() if len(w) >= 5} - vocab_bruno - _MOTS_VIDES
+        distinctifs = _jetons(p["designation"]) - vocab_bruno
+        fournisseur = _jetons(p.get("fournisseur_id") or "")
+        score = 2 * len(mots & distinctifs) + len(mots & fournisseur)
         if mots & distinctifs:
-            return p["designation"], ref
+            scores.append((score, ref, p["designation"]))
+    scores.sort(reverse=True)
+    if scores and (len(scores) == 1 or scores[0][0] > scores[1][0]):
+        return scores[0][2], scores[0][1]
     for motif, lib in MOTIFS:
         if re.search(motif, question, re.I) and lib in m.tarifs_bruno:
             return lib, m.tarifs_bruno[lib].get("ref_produit")
@@ -272,7 +286,8 @@ def router(cx, question: str):
         return "devis", *_devis(cx, f"D2026-{int(m.group(1)):03d}")
     produit = _produit_dans(question)
     client = _client_dans(cx, question)
-    if produit and re.search(r"\btva\b|taux", q) and not re.search(r"[ée]ligib", q):
+    if produit and not re.search(r"[ée]ligib", q) and (re.search(r"\btva\b|taux", q) or
+                                                       (client and re.search(r"combien|je mets|quel", q))):
         return "tva", *_tva(cx, produit, client)
     if re.search(r"aujourd|brief|ma journ[ée]e|quoi faire|à faire", q):
         return "brief", *_brief(cx)
@@ -280,8 +295,8 @@ def router(cx, question: str):
         return "client", *_client(cx, client)
     if produit:
         return "produit", *_produit(cx, produit)
-    if re.search(r"accord", q) and re.search(r"actif|expir|fin|quel|lesquels|liste", q) \
-            and not re.search(r"perd|remise|hors", q):
+    if re.search(r"accord|remise", q) and re.search(r"actif|expir|fin\b|quel|qui|lesquels|liste|encore|moment|n[ée]goci", q) \
+            and not re.search(r"perd|hors|trop cher", q):
         return "accords", *_accords_actifs(cx)
     if re.search(r"accord|remise|hors.?accord", q):
         return "remises", *_remises(cx)
@@ -300,7 +315,7 @@ def text_to_cypher(question: str) -> str:
         "Tu traduis des questions en Cypher Neo4j, en LECTURE SEULE. Réponds en JSON {\"cypher\": str}. "
         "Utilise uniquement ce schéma, renvoie des propriétés (pas des nœuds entiers), inclus la propriété "
         "`source` des nœuds quand elle existe, et termine par LIMIT 50.",
-        f"Schéma :\n{SCHEMA}\nQuestion : {question}")
+        f"Schéma :\n{SCHEMA}\nQuestion : {question}", tache="graphrag_cypher")
     cypher = r["cypher"].strip().rstrip(";")
     if _INTERDIT.search(cypher):
         raise ValueError("requête refusée : écriture interdite")
@@ -316,23 +331,154 @@ def graphrag(question: str) -> dict:
         "Tu es l'assistant de Bruno, menuisier. Réponds en français, brièvement, UNIQUEMENT à partir des "
         "résultats fournis, et termine par la source (propriété `source` ou relation du graphe utilisée). "
         "Si les résultats sont vides ou insuffisants, dis-le. JSON {\"reponse\": str}.",
-        f"Question : {question}\nRequête : {cypher}\nRésultats : {json.dumps(rows[:50], ensure_ascii=False, default=str)}")
+        f"Question : {question}\nRequête : {cypher}\nRésultats : {json.dumps(rows[:50], ensure_ascii=False, default=str)}",
+        tache="graphrag_reponse")
     sources = sorted({str(v) for row in rows for k, v in row.items() if "source" in k and v})
     return dict(reponse=r["reponse"], methode="graphrag", cypher=cypher, donnees=rows,
                 sources=sources or [f"graphe Neo4j : {cypher}"])
 
 
+# ------------------------------------------------------------------ 3. agent de questions (LLM + outils)
+def _outil(nom, description, proprietes=None, requis=()):
+    return {"type": "function", "function": {"name": nom, "description": description, "parameters": {
+        "type": "object", "properties": proprietes or {}, "required": list(requis)}}}
+
+
+def _outils_questions() -> list[dict]:
+    t = [
+        _outil("catalogue", "Liste des produits du référentiel (référence, désignation, catégorie) : utile pour "
+                            "retrouver le produit le plus proche d'un mot de Bruno (ex. placard -> agencement)."),
+        _outil("tva_produit", "Taux de TVA d'un produit (désignation ou référence du catalogue), éventuellement "
+                              "pour un client (faits du chantier).",
+               {"produit": {"type": "string"}, "client": {"type": ["string", "null"]}}, ["produit"]),
+        _outil("eligibilite_produit", "Éligibilité RGE / taux réduit d'un produit (seuil thermique, règle).",
+               {"produit": {"type": "string"}}, ["produit"]),
+        _outil("fiche_devis", "Détail d'un devis (client, montant, statut, lignes, règles, anomalies).",
+               {"numero": {"type": "string"}}, ["numero"]),
+        _outil("fiche_client", "Devis d'un client et leurs problèmes.", {"nom": {"type": "string"}}, ["nom"]),
+        _outil("accords_fournisseurs", "Accords fournisseurs : actifs, remises, dates de fin."),
+        _outil("remises_perdues", "Remises perdues par des achats hors accord (factures scannées)."),
+        _outil("devis_a_risque", "Devis qui enfreignent une règle TVA / RGE."),
+        _outil("chiffre_affaires", "CA signé, prévisionnel, facturé, encaissé."),
+        _outil("poses_en_depassement", "Poses qui ont dépassé les heures prévues."),
+        _outil("brief_du_jour", "Ce qu'il y a à faire aujourd'hui (relances, pré-devis, accords)."),
+        _outil("alertes_a_traiter", "Toutes les alertes d'action : devis sans réponse depuis plus de 10 jours "
+                                    "(avec client, montant, nombre de jours), accords qui expirent, pré-devis à valider."),
+    ]
+    if deps.neo4j() is not None:
+        t.append(_outil("graphe_cypher", "Dernier recours : interroger le graphe Neo4j pour une question non couverte.",
+                        {"question": {"type": "string"}}, ["question"]))
+    return t
+
+
+def _executer(cx, nom: str, a: dict):
+    m = deps.moteur()
+    if nom == "catalogue":
+        lignes = [f"{ref} | {p['designation']} | {p['categorie']}" for ref, p in m.produits.items()]
+        return "\n".join(lignes), [f"{REFERENTIEL}, onglet Grille_Tarifs_Fournisseurs"]
+    if nom in ("tva_produit", "eligibilite_produit"):
+        ref = (a.get("produit") or "").strip().upper()
+        p = (m.produits[ref]["designation"], ref) if ref in m.produits else _produit_dans(a.get("produit", ""))
+        if not p:
+            return f"Produit « {a.get('produit')} » introuvable dans le catalogue.", []
+        if nom == "tva_produit":
+            client = _client_dans(cx, a.get("client") or "") if a.get("client") else None
+            rep, _, src = _tva(cx, p, client)
+        else:
+            rep, _, src = _produit(cx, p)
+        return rep, src
+    if nom == "fiche_devis":
+        m = re.search(r"(\d{1,3})\s*$", a.get("numero", ""))
+        if not m:
+            return "Numéro de devis non reconnu.", []
+        rep, _, src = _devis(cx, f"D2026-{int(m.group(1)):03d}")
+        return rep, src
+    if nom == "fiche_client":
+        c = _client_dans(cx, a.get("nom", ""))
+        if not c:
+            return f"Client « {a.get('nom')} » introuvable.", []
+        rep, _, src = _client(cx, c)
+        return rep, src
+    simples = {"accords_fournisseurs": _accords_actifs, "remises_perdues": _remises, "devis_a_risque": _risques,
+               "chiffre_affaires": _ca, "poses_en_depassement": _poses, "brief_du_jour": _brief}
+    if nom in simples:
+        rep, _, src = simples[nom](cx)
+        return rep, src
+    if nom == "alertes_a_traiter":
+        # Les comptes et totaux sont calculés ICI : un LLM qui compte des lignes se trompe (constaté en test réel).
+        al = analyses.alertes_metier(cx)
+        sans_rep = [x for x in al if x["type"] == "devis_sans_reponse"]
+        par_client: dict[str, list] = {}
+        for x in sans_rep:
+            nom_c = re.sub(r"^D2026-\d+ | sans réponse.*$", "", x["titre"])
+            par_client.setdefault(nom_c, []).append(x)
+        synthese = [f"{len(sans_rep)} devis sans réponse depuis plus de 10 jours, pour "
+                    f"{_eur(sum(x['montant_ht'] or 0 for x in sans_rep))} HT. Par client (nombre, montant) :"]
+        synthese += [f"- {c} : {len(v)} devis, {_eur(sum(x['montant_ht'] or 0 for x in v))}"
+                     for c, v in sorted(par_client.items(), key=lambda kv: -len(kv[1]))]
+        autres = [f"- [{x['type']}] {x['titre']}" for x in al if x["type"] != "devis_sans_reponse"]
+        return "\n".join(synthese + ["Autres alertes :"] + autres), sorted({x["source"].split(", ligne")[0] for x in al})
+    if nom == "graphe_cypher":
+        r = graphrag(a.get("question", ""))
+        return r["reponse"] + f"\n(requête : {r['cypher']})", r["sources"]
+    return f"Outil inconnu : {nom}", []
+
+
+SYSTEM_QUESTIONS = (
+    "Tu es le copilote de Bruno, menuisier RGE (Ateliers Michel). Tu ne réponds QU'AUX questions sur son activité : "
+    "devis, clients, chantiers, produits, fournisseurs, règles TVA/RGE, compta, planning. Pour toute autre question, "
+    "réponds en une phrase que ce n'est pas ton rôle, sans appeler d'outil et sans répondre sur le fond. "
+    "Pour répondre, appelle les outils : ils donnent les seules informations fiables. N'invente aucun chiffre, taux "
+    "ou nom. Un ou deux outils suffisent en général. Si les outils ne permettent pas de répondre, dis-le simplement. "
+    "Réponds en français, en 2 à 6 lignes, en reprenant les chiffres exacts et le code de la règle quand il y en a un."
+)
+
+
+def agent_questions(question: str, max_tours: int = 6) -> dict:
+    """Le LLM choisit les outils (requêtes nommées, graphe) puis rédige ; les sources viennent des outils,
+    pas du LLM : une réponse ne peut citer que ce qui a réellement été consulté."""
+    messages = [{"role": "system", "content": SYSTEM_QUESTIONS}, {"role": "user", "content": question}]
+    sources, outils_appeles = [], []
+    with deps.engine.connect() as cx:
+        for _ in range(max_tours):
+            msg = llm.chat(messages, _outils_questions(), tache="agent_questions")
+            appels = msg.get("tool_calls") or []
+            if not appels:
+                if not outils_appeles:
+                    return dict(reponse=msg.get("content") or "", methode="agent", outils=[], sources=[],
+                                avertissement="réponse sans consultation des données : à vérifier")
+                return dict(reponse=msg.get("content") or "", methode="agent", outils=outils_appeles,
+                            sources=list(dict.fromkeys(sources)))
+            messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": appels})
+            for ap in appels:
+                nom = ap["function"]["name"]
+                args = json.loads(ap["function"].get("arguments") or "{}")
+                rep, src = _executer(cx, nom, args)
+                outils_appeles.append(dict(outil=nom, arguments=args))
+                sources += src
+                messages.append({"role": "tool", "tool_call_id": ap["id"],
+                                 "content": json.dumps(dict(resultat=rep, sources=src), ensure_ascii=False)})
+    raise RuntimeError("l'agent n'a pas conclu dans le nombre de tours autorisé")
+
+
 # ------------------------------------------------------------------ point d'entrée
 def repondre(question: str) -> dict:
+    """Cascade : requête nommée (gratuit, instantané) -> agent à outils (LLM) -> aide."""
     with deps.engine.connect() as cx:
         intention, rep, donnees, sources = router(cx, question)
     if intention:
         return dict(reponse=rep, methode="requete_nommee", intention=intention, donnees=donnees, sources=sources)
-    if llm.disponible() and deps.neo4j() is not None:
+    if llm.disponible():
         try:
-            return graphrag(question)
+            return agent_questions(question)
+        except NotImplementedError:
+            if deps.neo4j() is not None:
+                try:
+                    return graphrag(question)
+                except Exception as e:  # noqa: BLE001
+                    return dict(reponse=f"Je n'ai pas pu répondre via le graphe ({e}).", methode="erreur",
+                                exemples=EXEMPLES, sources=[])
         except Exception as e:  # noqa: BLE001
-            return dict(reponse=f"Je n'ai pas pu répondre via le graphe ({e}).", methode="erreur",
-                        exemples=EXEMPLES, sources=[])
+            return dict(reponse=f"Le modèle n'a pas pu répondre ({e}).", methode="erreur", exemples=EXEMPLES, sources=[])
     return dict(reponse="Je ne reconnais pas cette question. Exemples de questions que je sais traiter :",
                 methode="aide", exemples=EXEMPLES, sources=[])
