@@ -1,0 +1,85 @@
+"""Évaluation du copilote sur 10 questions de Bruno (kit MD5 : « vérifier sur 10 questions que le
+copilote répond juste et cite sa source mieux qu'avec le tableur collé dans un prompt »).
+
+    python -m eval.run              # copilote seul (sans clé LLM)
+    python -m eval.run --baseline   # + comparaison : LLM avec le référentiel collé dans le prompt (LLM_API_KEY)
+
+Écrit eval/resultats.md (preuve rejouable pour le README et la vidéo).
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ICI = Path(__file__).resolve().parent
+QUESTIONS = json.loads((ICI / "questions_bruno.json").read_text(encoding="utf-8"))["questions"]
+
+
+def noter(reponse: str, sources: list[str], q: dict) -> tuple[bool, bool]:
+    juste = all(a.lower() in reponse.lower() for a in q["attendu"])
+    source = any(q["source"].lower() in s.lower() for s in sources)
+    return juste, source
+
+
+def baseline(question: str) -> str:
+    """Le « tableur collé dans un prompt » : tout le référentiel en CSV + la question, sans graphe ni outils."""
+    import openpyxl
+
+    from extract import llm
+    wb = openpyxl.load_workbook(ICI.parent / "data" / "raw" / "2-Referentiels-Ateliers-Michel.xlsx", data_only=True)
+    tableur = "\n\n".join(f"## {ws.title}\n" + "\n".join(";".join("" if c is None else str(c) for c in r)
+                                                           for r in ws.iter_rows(values_only=True)) for ws in wb)
+    notes = "\n".join(p.read_text(encoding="utf-8") for p in
+                      sorted((ICI.parent / "data/raw/3-Donnees-Ateliers-Michel-FICTIF/05-Notes-de-chantier").glob("*.txt")))
+    r = llm.complete_json("Tu es l'assistant de Bruno, menuisier. Réponds en français à partir des tableaux fournis "
+                          "et cite ta source. JSON {\"reponse\": str, \"source\": str}.",
+                          f"Référentiel :\n{tableur}\n\nNotes de chantier :\n{notes}\n\nQuestion : {question}")
+    return f"{r.get('reponse', '')} (source : {r.get('source', '')})"
+
+
+def main(argv=None):
+    argv = argv if argv is not None else sys.argv[1:]
+    from api.graphrag import repondre
+    from extract import llm
+    avec_baseline = "--baseline" in argv and llm.disponible()
+    lignes, score_j, score_s, score_b = [], 0, 0, 0
+    for q in QUESTIONS:
+        t0 = time.perf_counter()
+        r = repondre(q["question"])
+        ms = (time.perf_counter() - t0) * 1000
+        juste, source = noter(r["reponse"], r.get("sources", []), q)
+        score_j += juste
+        score_s += source
+        b = ""
+        if avec_baseline:
+            rb = baseline(q["question"])
+            jb = all(a.lower() in rb.lower() for a in q["attendu"])
+            score_b += jb
+            b = f" | {'✅' if jb else '❌'}"
+        lignes.append(f"| {q['id']} | {q['question']} | {'✅' if juste else '❌'} | {'✅' if source else '❌'} | "
+                      f"{ms:.0f} ms{b} |")
+        print(f"{q['id']:>2}. {'OK ' if juste and source else 'KO '} {q['question']}")
+    entete = "| # | Question | Juste | Source citée | Temps" + (" | Tableur dans un prompt |" if avec_baseline else " |")
+    sep = "|---|---|---|---|---" + ("|---|" if avec_baseline else "|")
+    n = len(QUESTIONS)
+    md = [f"# Évaluation sur {n} questions de Bruno", "",
+          "Généré par `python -m eval.run`. Réponses attendues établies à la main : `eval/questions_bruno.json`.", "",
+          entete, sep, *lignes, "",
+          f"**Copilote : {score_j}/{n} réponses justes, {score_s}/{n} avec la bonne source citée.**"]
+    if avec_baseline:
+        md.append(f"**Référentiel collé dans un prompt ({llm.config()['model']}) : {score_b}/{n} réponses justes.**")
+    else:
+        md.append("_Comparaison « tableur dans un prompt » non exécutée : relancer avec `--baseline` et une clé LLM._")
+    (ICI / "resultats.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    print(f"\nCopilote : {score_j}/{n} justes, {score_s}/{n} sourcées -> eval/resultats.md")
+    return score_j, score_s
+
+
+if __name__ == "__main__":
+    main()
