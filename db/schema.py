@@ -223,8 +223,26 @@ pre_devis = Table(  # fiches de pré-devis issues des notes de chantier (statut 
 )
 
 
+journal_referentiel = Table(  # module 6 : toute modification du référentiel est tracée (et alerte « règle qui change »)
+    "journal_referentiel", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("horodatage", String(30), nullable=False),     # ISO 8601
+    Column("objet", String(20), nullable=False),          # produit / regle / fournisseur / produit_bruno
+    Column("cle", String(120), nullable=False),
+    Column("champ", String(40), nullable=False),
+    Column("ancienne_valeur", String(200)),
+    Column("nouvelle_valeur", String(200)),
+)
+
+
 def get_engine(url: str | None = None):
     url = url or os.getenv("DATABASE_URL") or DEFAULT_URL
     if url.startswith("sqlite"):
         (ROOT / "data").mkdir(exist_ok=True)
-    return create_engine(url, future=True)
+        return create_engine(url, future=True)
+    # Supabase / Render donnent « postgres:// » ou « postgresql:// » : on force le pilote psycopg 3.
+    for prefixe in ("postgres://", "postgresql://"):
+        if url.startswith(prefixe):
+            url = "postgresql+psycopg://" + url[len(prefixe):]
+    # pool_pre_ping : les offres gratuites coupent les connexions inactives.
+    return create_engine(url, future=True, pool_pre_ping=True, pool_size=5, max_overflow=5)
