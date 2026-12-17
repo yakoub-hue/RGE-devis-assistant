@@ -235,6 +235,22 @@ journal_referentiel = Table(  # module 6 : toute modification du référentiel e
 )
 
 
+llm_appel = Table(  # chaque appel au LLM : coût, latence, cache (suivi et maîtrise du budget)
+    "llm_appel", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("horodatage", String(30), nullable=False),
+    Column("tache", String(40), nullable=False),          # facture_scan, note_chantier, agent_pre_devis, ...
+    Column("modele", String(60), nullable=False),
+    Column("tokens_entree", Integer),
+    Column("tokens_sortie", Integer),
+    Column("cout_usd", Float),
+    Column("duree_ms", Integer),
+    Column("cache", Boolean, nullable=False),
+    Column("ok", Boolean, nullable=False),
+    Column("erreur", String(200)),
+)
+
+
 def get_engine(url: str | None = None):
     url = url or os.getenv("DATABASE_URL") or DEFAULT_URL
     if url.startswith("sqlite"):
