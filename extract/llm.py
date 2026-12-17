@@ -1,7 +1,7 @@
 """Client LLM minimal, indépendant du fournisseur, avec cache disque.
 
 Choix par défaut : GPT-6.2 Sol (OpenAI), meilleur rapport qualité/prix en décembre 2026
-(benchmarks Artificial Analysis). Tout fournisseur compatible « OpenAI Chat Completions »
+(voir docs/CHOIX-LLM.md). Tout fournisseur compatible « OpenAI Chat Completions »
 fonctionne en changeant 3 variables : OpenAI, Gemini, Mistral, OpenRouter, Ollama...
 Anthropic (Claude) est géré nativement.
 
@@ -106,3 +106,22 @@ def _extraire_json(texte: str) -> str:
         t = t.split("\n", 1)[1].rsplit("```", 1)[0]
     debut, fin = t.find("{"), t.rfind("}")
     return t[debut:fin + 1] if debut >= 0 else t
+
+
+def chat(messages: list[dict], tools: list[dict], timeout: float = 120) -> dict:
+    """Un tour de conversation avec appel d'outils (format OpenAI « tools », compatible Gemini/Mistral/OpenRouter).
+
+    Renvoie le message de l'assistant : {"content": ..., "tool_calls": [...]}. Pas de cache : chaque tour
+    dépend des résultats d'outils précédents. Lève LLMIndisponible sans clé, NotImplementedError pour Anthropic
+    (l'appelant bascule alors sur l'extraction simple).
+    """
+    cfg = config()
+    if not cfg["api_key"]:
+        raise LLMIndisponible("LLM_API_KEY vide")
+    if cfg["provider"] == "anthropic":
+        raise NotImplementedError("agent à outils : format OpenAI uniquement")
+    r = httpx.post(f"{cfg['base_url']}/chat/completions", timeout=timeout,
+                   headers={"Authorization": f"Bearer {cfg['api_key']}"},
+                   json={"model": cfg["model"], "messages": messages, "tools": tools, "tool_choice": "auto"})
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]

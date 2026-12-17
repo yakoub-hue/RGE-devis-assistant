@@ -6,15 +6,19 @@ en lecture seule (voir api/graphrag.py).
 """
 
 SCHEMA = """
-Nœuds (clé) :
-  Client(id, nom, type)            Chantier(id, ville, client)     Devis(numero, date, montant_ht, tva_pct, statut, mention_rge)
-  ProduitBruno(libelle, prix_vente_ht, prix_achat_ht)              Produit(ref, categorie, designation, uw, temps_pose_h)
-  Fournisseur(id, accord_actif, remise_pct)   AliasFournisseur(alias)   Regle(code, categorie, condition, seuil, tva_pct, majoration_pose_pct, mention)
+Nœuds (clé) — les 9 concepts du kit + le vocabulaire de Bruno + les documents :
+  Client(id, nom, type)            Chantier(id, ville, client)     Devis(numero, date, montant_ht, tva_pct, statut, mention_rge, source)
+  Ouvrage(id, libelle, quantite, devis)   Commercial(nom)          Categorie(nom)
+  ProduitBruno(libelle, prix_vente_ht, prix_achat_ht)              Produit(ref, categorie, designation, uw, temps_pose_h, source)
+  Fournisseur(id, accord_actif, remise_pct, date_fin_accord)       Accord(id, fournisseur, actif, remise_pct, date_fin, source)
+  AliasFournisseur(alias)   Regle(code, categorie, condition, seuil, tva_pct, majoration_pose_pct, mention, source)
   Pose(id, date, equipe, ouvrage, heures_prevues, heures_reelles)   Facture(numero, date, total_ht, mention)
   DevisPDF(fichier, numero, total_ht, tva_pct)   PreDevis(id, statut, total_ht)   Anomalie(id, source, type, message)
 Relations :
-  (Client)-[:A_POUR_CHANTIER]->(Chantier)   (Devis)-[:POUR]->(Chantier)   (Pose)-[:SUR]->(Chantier)
-  (Devis)-[:CONTIENT {quantite}]->(ProduitBruno)   (ProduitBruno)-[:CORRESPOND_A {confiance, a_valider}]->(Produit)
+  (Client)-[:A_POUR_CHANTIER]->(Chantier)   (Devis)-[:CHIFFRE]->(Chantier)   (Pose)-[:SUR]->(Chantier)
+  (Chantier)-[:CONTIENT]->(Ouvrage)   (Devis)-[:DETAILLE {quantite}]->(Ouvrage)-[:EST_UN]->(ProduitBruno)
+  (ProduitBruno)-[:CORRESPOND_A {confiance, a_valider}]->(Produit)-[:APPARTIENT_A]->(Categorie)<-[:S_APPLIQUE_A]-(Regle)
+  (Fournisseur)-[:A_NEGOCIE]->(Accord)   (Commercial)-[:VALIDE|REJETTE]->(PreDevis)
   (ProduitBruno)-[:ACHETE_CHEZ]->(AliasFournisseur)-[:EST]->(Fournisseur)   (Produit)-[:FOURNI_PAR]->(Fournisseur)
   (Produit)-[:ELIGIBLE|NON_ELIGIBLE|SOUMIS_A {raison}]->(Regle)   (Devis)-[:ENFREINT {message}]->(Regle)
   (Facture)-[:EMISE_PAR]->(AliasFournisseur|Fournisseur)   (Facture)-[:FACTURE {quantite, pu_ht}]->(ProduitBruno)
@@ -27,7 +31,7 @@ Valeurs : Devis.statut in [signe, envoye, relance, en_attente, perdu, a_refaire,
 NOMMEES = {
     "vue_client": """
         MATCH (c:Client) WHERE toLower(c.nom) CONTAINS toLower($nom)
-        OPTIONAL MATCH (c)-[:A_POUR_CHANTIER]->(ch)<-[:POUR]-(d:Devis)
+        OPTIONAL MATCH (c)-[:A_POUR_CHANTIER]->(ch)<-[:CHIFFRE]-(d:Devis)
         OPTIONAL MATCH (d)-[e:ENFREINT]->(r:Regle)
         RETURN c.nom AS client, c.type AS type, d.numero AS devis, d.statut AS statut,
                d.montant_ht AS montant_ht, d.tva_pct AS tva, collect(DISTINCT e.message) AS regles_enfreintes
@@ -36,10 +40,12 @@ NOMMEES = {
         MATCH (pb:ProduitBruno) WHERE toLower(pb.libelle) CONTAINS toLower($produit)
         OPTIONAL MATCH (pb)-[c:CORRESPOND_A]->(p:Produit)
         OPTIONAL MATCH (p)-[:FOURNI_PAR]->(f:Fournisseur)
+        OPTIONAL MATCH (f)-[:A_NEGOCIE]->(acc:Accord)
         OPTIONAL MATCH (p)-[e:ELIGIBLE|NON_ELIGIBLE|SOUMIS_A]->(r:Regle)
         OPTIONAL MATCH (pb)-[:ACHETE_CHEZ]->(a:AliasFournisseur)
         RETURN pb.libelle AS produit_bruno, p.ref AS ref, c.confiance AS confiance, f.id AS fournisseur_officiel,
-               f.remise_pct AS remise_pct, a.alias AS achete_chez, type(e) AS rge, r.code AS regle, e.raison AS raison""",
+               acc.remise_pct AS remise_pct, acc.date_fin AS fin_accord, a.alias AS achete_chez, type(e) AS rge,
+               r.code AS regle, e.raison AS raison, r.source AS source_regle, p.source AS source_produit""",
     "achats_hors_accord": """
         MATCH (fa:Facture)-[l:FACTURE]->(pb:ProduitBruno)-[:CORRESPOND_A]->(p:Produit)-[:FOURNI_PAR]->(f:Fournisseur)
         MATCH (fa)-[:EMISE_PAR]->(em)
@@ -51,7 +57,7 @@ NOMMEES = {
         ORDER BY manque_a_gagner DESC""",
     "devis_a_risque": """
         MATCH (d:Devis)-[e:ENFREINT]->(r:Regle)
-        MATCH (d)-[:POUR]->(:Chantier)<-[:A_POUR_CHANTIER]-(c:Client)
+        MATCH (d)-[:CHIFFRE]->(:Chantier)<-[:A_POUR_CHANTIER]-(c:Client)
         RETURN d.numero AS devis, c.nom AS client, d.statut AS statut, d.tva_pct AS tva,
                collect(e.message) AS problemes ORDER BY size(problemes) DESC, devis LIMIT 50""",
     "voisinage": """

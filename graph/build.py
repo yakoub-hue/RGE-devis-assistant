@@ -3,7 +3,11 @@
 Le graphe ne remplace pas la base SQL : SQL reste la source de vérité (transactions,
 agrégats), le graphe sert à NAVIGUER les relations (client -> chantier -> devis ->
 produit -> fournisseur -> accord, produit -> règle) et à alimenter le GraphRAG.
-Ontologie : voir les constantes KEYS ci-dessous et graph/queries.py (SCHEMA).
+Ontologie : les 9 concepts du kit MD5 (Chantier, Ouvrage, Produit, Catégorie, Fournisseur,
+Accord-cadre, Règle RGE/TVA, Devis, Commercial) + le vocabulaire de Bruno (ProduitBruno, alias
+fournisseurs) + les documents (factures, PDF, pré-devis) et les anomalies. Voir SCHEMA dans
+graph/queries.py. Chaque nœud du référentiel porte sa `source` (fichier, onglet, catalogue) pour
+que le copilote puisse citer d'où vient une réponse.
 """
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ from datetime import date
 from sqlalchemy import select
 
 from db import schema as s
-from domaine.regles import TVA_NORMALE, charger_moteur
+from domaine.regles import CATEGORIES_AGENCEMENT, REGLE_PAR_CATEGORIE, TVA_NORMALE, charger_moteur
 from etl.parsers import cle
 
 # Clé unique de chaque type de nœud (contrainte d'unicité dans Neo4j)
@@ -22,7 +26,11 @@ KEYS = {
     "Client": "id", "Chantier": "id", "Devis": "numero", "DevisPDF": "fichier",
     "ProduitBruno": "libelle", "Produit": "ref", "Fournisseur": "id", "AliasFournisseur": "alias",
     "Regle": "code", "Pose": "id", "Facture": "numero", "PreDevis": "id", "Anomalie": "id",
+    "Categorie": "nom", "Accord": "id", "Ouvrage": "id", "Commercial": "nom",
 }
+REFERENTIEL = "2-Referentiels-Ateliers-Michel.xlsx"
+SUIVI = "SUIVI DEVIS 2026 v3 FINAL (2).xlsx"
+COMMERCIAL = "Bruno Lemetayer"
 
 
 def _propre(d: dict) -> dict:
@@ -61,13 +69,27 @@ def construire(cx) -> Graphe:
     for f in rows(s.fournisseur):
         g.noeud("Fournisseur", id=f["id"], accord_actif=f["accord_actif"], remise_pct=f["remise_pct"],
                 date_fin_accord=f["date_fin_accord"])
+        if f["date_fin_accord"] or f["remise_pct"]:      # Accord-cadre : concept à part entière (kit MD5)
+            aid = f"ACCORD-{f['id']}"
+            g.noeud("Accord", id=aid, fournisseur=f["id"], actif=f["accord_actif"], remise_pct=f["remise_pct"],
+                    date_fin=f["date_fin_accord"], source=f"{REFERENTIEL}, onglet Accords_Fournisseurs")
+            g.lien("A_NEGOCIE", "Fournisseur", f["id"], "Accord", aid)
     for r in rows(s.regle):
         g.noeud("Regle", code=r["code"], categorie=r["categorie"], condition=r["condition"], seuil=r["seuil"],
                 tva_pct=r["tva_pct"] if r["code"].startswith(("RGE", "TVA")) else None,
-                majoration_pose_pct=r["majoration_pose_pct"], mention=r["mention_devis"])
+                majoration_pose_pct=r["majoration_pose_pct"], mention=r["mention_devis"],
+                source=f"{REFERENTIEL}, onglet Regles_RGE_2026 ({r['source']})" if r.get("source")
+                else f"{REFERENTIEL}, onglet Regles_RGE_2026")
+    for cat in sorted({p["categorie"] for p in rows(s.produit)}):
+        g.noeud("Categorie", nom=cat)
+        code = TVA_NORMALE if cat in CATEGORIES_AGENCEMENT else REGLE_PAR_CATEGORIE.get(cat)
+        g.lien("S_APPLIQUE_A", "Regle", code, "Categorie", cat)
     for p in rows(s.produit):
         g.noeud("Produit", ref=p["ref"], categorie=p["categorie"], designation=p["designation"],
-                uw=p["uw"], prix_vente_base_ht=p["prix_vente_base_ht"], temps_pose_h=p["temps_pose_h"])
+                uw=p["uw"], prix_vente_base_ht=p["prix_vente_base_ht"], temps_pose_h=p["temps_pose_h"],
+                source=f"{REFERENTIEL}, onglet Grille_Tarifs_Fournisseurs ({p['source']})" if p.get("source")
+                else f"{REFERENTIEL}, onglet Grille_Tarifs_Fournisseurs")
+        g.lien("APPARTIENT_A", "Produit", p["ref"], "Categorie", p["categorie"])
         g.lien("FOURNI_PAR", "Produit", p["ref"], "Fournisseur", p["fournisseur_id"])
         e = m.eligibilite(p["ref"])                       # règle RGE rendue explicite dans le graphe
         if e.regle:
@@ -104,12 +126,18 @@ def construire(cx) -> Graphe:
     for d in rows(s.devis):
         g.noeud("Devis", numero=d["numero"], date=d["date_devis"], montant_ht=d["montant_ht"], tva_pct=d["tva_pct"],
                 mention_rge=d["mention_rge"], statut=d["statut"], nb_relances=d["nb_relances"],
-                doublon_suspect=d["doublon_suspect"], objet=d["objet"])
-        g.lien("POUR", "Devis", d["numero"], "Chantier", chantier(d["client_id"], d["ville"]))
+                doublon_suspect=d["doublon_suspect"], objet=d["objet"],
+                source=f"{SUIVI}, ligne {d['ligne_source']}")
+        g.lien("CHIFFRE", "Devis", d["numero"], "Chantier", chantier(d["client_id"], d["ville"]))
+    chantier_du_devis = {l["a"]: l["b"] for l in g.liens[("CHIFFRE", "Devis", "Chantier")]}
     lignes = defaultdict(list)
-    for l in rows(s.devis_ligne):
+    for l in rows(s.devis_ligne):                  # Ouvrage relevé : ce que le devis chiffre sur le chantier
         lignes[l["numero_devis"]].append(l["libelle"])
-        g.lien("CONTIENT", "Devis", l["numero_devis"], "ProduitBruno", l["libelle"], quantite=l["quantite"])
+        oid = f"{l['numero_devis']}|{l['libelle']}"
+        g.noeud("Ouvrage", id=oid, libelle=l["libelle"], quantite=l["quantite"], devis=l["numero_devis"])
+        g.lien("DETAILLE", "Devis", l["numero_devis"], "Ouvrage", oid, quantite=l["quantite"])
+        g.lien("CONTIENT", "Chantier", chantier_du_devis.get(l["numero_devis"]), "Ouvrage", oid)
+        g.lien("EST_UN", "Ouvrage", oid, "ProduitBruno", l["libelle"])
     for d in rows(s.devis):                               # règles enfreintes -> arêtes vers la règle
         tc = clients.get(d["client_id"], {}).get("type", "")
         for dec in m.controler_devis(d, lignes[d["numero"]], tc):
@@ -146,13 +174,16 @@ def construire(cx) -> Graphe:
         calc = json.loads(p["calcul_json"])
         g.noeud("PreDevis", id=p["id"], source=p["source"], statut=p["statut"], total_ht=p["total_ht"],
                 methode=p["methode"])
+        if p["statut"] in ("valide", "rejete"):          # Commercial : l'humain dans la boucle
+            g.noeud("Commercial", nom=COMMERCIAL)
+            g.lien("VALIDE" if p["statut"] == "valide" else "REJETTE", "Commercial", COMMERCIAL, "PreDevis", p["id"])
         g.lien("POUR", "PreDevis", p["id"], "Client", p["client_id"])
-        for l in calc["lignes"]:
+        for l in calc.get("lignes", []):
             g.lien("PROPOSE", "PreDevis", p["id"], "ProduitBruno", l["libelle"], quantite=l["quantite"],
                    tva_pct=l["tva_pct"])
             if l["regle_tva"]:
                 g.lien("APPLIQUE", "PreDevis", p["id"], "Regle", l["regle_tva"])
-        for maj in calc["majorations"]:
+        for maj in calc.get("majorations", []):
             g.lien("APPLIQUE", "PreDevis", p["id"], "Regle", maj["regle"])
 
     # ------------------------------------------------------------- anomalies rattachées à leur objet

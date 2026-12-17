@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from pathlib import Path
 
 from sqlalchemy import delete, select
 
@@ -37,8 +36,9 @@ def main():
     anomalies: list[dict] = []
 
     with engine.begin() as cx:
-        for t in (pre_devis, devis_pdf_ligne, devis_pdf, facture_ligne, facture_fournisseur):
+        for t in (devis_pdf_ligne, devis_pdf, facture_ligne, facture_fournisseur):
             cx.execute(delete(t))
+        cx.execute(delete(pre_devis).where(pre_devis.c.source != "saisie"))   # les saisies de Bruno sont conservées
         cx.execute(delete(anomalie).where(anomalie.c.source.in_(SOURCES)))
 
         moteur = charger_moteur(cx)
