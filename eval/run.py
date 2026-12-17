@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,9 +24,16 @@ QUESTIONS = json.loads((ICI / "questions_bruno.json").read_text(encoding="utf-8"
 JEUX = {"bruno": "questions_bruno.json", "paraphrases": "questions_paraphrases.json"}
 
 
+def _norm(t: str) -> str:
+    """Comparaison tolérante à la mise en forme d'un LLM : accents (« envoyé » = « envoye »),
+    espaces insécables (« 2 733,41 »), gras markdown, casse."""
+    t = unicodedata.normalize("NFKD", t.replace("\u202f", " ").replace("\u00a0", " ").replace("**", ""))
+    return "".join(c for c in t if not unicodedata.combining(c)).lower()
+
+
 def noter(reponse: str, sources: list[str], q: dict) -> tuple[bool, bool]:
-    juste = all(a.lower() in reponse.lower() for a in q["attendu"])
-    source = any(q["source"].lower() in s.lower() for s in sources)
+    juste = all(_norm(a) in _norm(reponse) for a in q["attendu"])
+    source = any(_norm(q["source"]) in _norm(s) for s in sources)
     return juste, source
 
 
@@ -65,7 +73,7 @@ def main(argv=None, ecrire: bool = True):
         b = ""
         if avec_baseline:
             rb = baseline(q["question"])
-            jb = all(a.lower() in rb.lower() for a in q["attendu"])
+            jb = all(_norm(a) in _norm(rb) for a in q["attendu"])
             score_b += jb
             b = f" | {'✅' if jb else '❌'}"
         lignes.append(f"| {q['id']} | {q['question']} | {'✅' if juste else '❌'} | {'✅' if source else '❌'} | "

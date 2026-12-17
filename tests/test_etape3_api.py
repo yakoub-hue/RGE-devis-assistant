@@ -174,3 +174,10 @@ def test_evaluation_10_questions(client):
     from eval.run import main
     justes, sourcees = main([], ecrire=False)
     assert (justes, sourcees) == (10, 10)
+
+
+def test_notation_tolere_la_mise_en_forme_du_llm():
+    from eval.run import noter
+    q = {"attendu": ["envoye", "2 733,41"], "source": "ligne 21"}
+    assert noter("Le devis est **envoyé**, perte de 2\u202f733,41 €", ["SUIVI, Ligne 21"], q) == (True, True)
+    assert noter("Le devis est signé", [], q) == (False, False)
