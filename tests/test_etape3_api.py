@@ -160,7 +160,7 @@ def test_agent_a_outils(client, monkeypatch):
             '"lignes": [{"libelle": "Fenêtre PVC 2 vantaux", "quantite": 3}, {"libelle": "Jacuzzi", "quantite": 1}], '
             '"questions": []}'}}]},
     ])
-    monkeypatch.setattr(llm, "chat", lambda messages, tools: next(tours))
+    monkeypatch.setattr(llm, "chat", lambda messages, tools, **kw: next(tours))
     pd = client.post("/api/pre-devis", json={"texte": "Mme Chauvin, maison ancienne, 3 fenêtres pvc"}).json()
     assert pd["methode"] == "agent"
     assert [t["outil"] for t in pd["faits"]["trace_agent"]] == ["catalogue", "regle_tva", "soumettre_pre_devis"]
@@ -172,5 +172,12 @@ def test_agent_a_outils(client, monkeypatch):
 def test_evaluation_10_questions(client):
     """Preuve rejouable : 10 questions de Bruno, réponses justes ET sourcées."""
     from eval.run import main
-    justes, sourcees = main([])
+    justes, sourcees = main([], ecrire=False)
     assert (justes, sourcees) == (10, 10)
+
+
+def test_notation_tolere_la_mise_en_forme_du_llm():
+    from eval.run import noter
+    q = {"attendu": ["envoye", "2 733,41"], "source": "ligne 21"}
+    assert noter("Le devis est **envoyé**, perte de 2\u202f733,41 €", ["SUIVI, Ligne 21"], q) == (True, True)
+    assert noter("Le devis est signé", [], q) == (False, False)

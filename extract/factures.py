@@ -45,8 +45,17 @@ def cle_fichier(path: Path) -> str:
 def extraire(path: Path) -> tuple[dict, str, str | None]:
     """Renvoie (données, méthode, modèle)."""
     if llm.disponible():
-        data = llm.complete_json(SYSTEM, USER, image=path)
-        return data, "llm", llm.config()["model"]
+        try:
+            data = llm.complete_json(SYSTEM, USER, image=path, tache="facture_scan")
+            if not data.get("numero") or not data.get("lignes"):
+                raise ValueError("réponse incomplète")
+            data["lignes"] = [[l[0], l[1], int(l[2]), float(l[3])] for l in data["lignes"]]
+            date.fromisoformat(data["date"])                       # date illisible -> repli
+            for k in ("total_ht", "tva_pct", "total_ttc"):
+                data[k] = float(data[k]) if data.get(k) is not None else None
+            return data, "llm", llm.config()["model"]
+        except Exception as e:  # noqa: BLE001 - un scan illisible ne doit pas bloquer tout le pipeline
+            print(f"  [LLM] {path.name} : {e} -> repli sur la vérité terrain")
     k = cle_fichier(path)
     if k not in VERITE:
         raise KeyError(f"{path.name} : pas de clé LLM et pas de vérité terrain")

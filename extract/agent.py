@@ -85,7 +85,7 @@ def preparer(texte: str, moteur: Moteur, clients: list[str]) -> tuple[dict, list
                 {"role": "user", "content": f"Clients connus : {clients}\n\nNote de chantier :\n{texte}"}]
     trace = []
     for _ in range(MAX_TOURS):
-        msg = llm.chat(messages, OUTILS)
+        msg = llm.chat(messages, OUTILS, tache="agent_pre_devis")
         appels = msg.get("tool_calls") or []
         messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": appels or None})
         if not appels:

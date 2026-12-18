@@ -20,6 +20,7 @@ from etl.parsers import cle
 from etl.run_all import DONNEES
 from extract import devis_pdf as pdfx
 from extract import factures as fx
+from extract import llm
 from extract import notes as nx
 
 SOURCES = ("devis_pdf", "factures", "notes", "regles")
@@ -127,6 +128,7 @@ def main():
         if anomalies:
             cx.execute(anomalie.insert(), anomalies)
 
+    llm.vider_journal()                       # les appels au LLM sont écrits APRÈS la transaction (SQLite)
     print(f"Base : {engine.url}")
     print(f"  devis PDF          {n_pdf:>4}   (extraction déterministe)")
     print(f"  factures scannées  {sum(methodes.values()):>4}   {dict(methodes)}")

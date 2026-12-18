@@ -1,0 +1,15 @@
+{
+  "_info": "Les mêmes besoins que questions_bruno.json, formulés autrement (oral, abréviations, ordre inversé), pour mesurer ce que l'agent LLM apporte quand les requêtes nommées ne reconnaissent pas la question. Sans clé LLM, le copilote répond « aide » : c'est attendu et mesuré.",
+  "questions": [
+    {"id": 1, "question": "Les Gaudin, leur baie coulissante, je facture à combien de TVA ?", "attendu": ["5,5"], "source": "RGE-BAIE-02"},
+    {"id": 2, "question": "Chez qui j'ai encore une remise négociée en ce moment ?", "attendu": ["K-Line", "Deceuninck"], "source": "Accords_Fournisseurs"},
+    {"id": 3, "question": "Le modèle ID4 de chez Bubendorff, il passe en taux réduit ?", "attendu": ["non"], "source": "RGE-VOLET-04"},
+    {"id": 4, "question": "Un placard sur mesure dans une chambre, c'est quel taux ?", "attendu": ["20"], "source": "TVA-NEUF-AGENC-06"},
+    {"id": 5, "question": "Pour la commune de Saint-Sylvain, une porte d'entrée, je mets combien ?", "attendu": ["20"], "source": "TVA-NEUF-AGENC-06"},
+    {"id": 6, "question": "La porte alu Graphik de K-Line est-elle RGE ?", "attendu": ["oui"], "source": "RGE-PORTE-03"},
+    {"id": 7, "question": "Le 18, il en est où ?", "attendu": ["envoye"], "source": "ligne 21"},
+    {"id": 8, "question": "J'achète trop cher ailleurs que chez mes fournisseurs attitrés ?", "attendu": ["2 733,41"], "source": "F-1123"},
+    {"id": 9, "question": "Mes équipes de pose, elles débordent souvent sur le temps ?", "attendu": ["23"], "source": "planning poses 2026.xlsx"},
+    {"id": 10, "question": "J'ai signé pour combien depuis janvier ?", "attendu": ["157"], "source": "SUIVI DEVIS"}
+  ]
+}

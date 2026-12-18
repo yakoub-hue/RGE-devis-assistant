@@ -48,8 +48,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 @app.middleware("http")
 async def reseau_prive(request, call_next):
-    """Front public (Vercel, HTTPS) -> API sur localhost : Chrome exige l'accord « Private Network Access »."""
+    """Front public (Vercel, HTTPS) -> API sur localhost : Chrome exige l'accord « Private Network Access ».
+    Écrit aussi le journal des appels LLM de la requête, une fois celle-ci terminée (hors transaction)."""
     reponse = await call_next(request)
+    llm.vider_journal()
     if request.headers.get("access-control-request-private-network") == "true":
         reponse.headers["Access-Control-Allow-Private-Network"] = "true"
     return reponse
@@ -115,7 +117,7 @@ def brief(reformuler: bool = False):
         try:
             b["reformule"] = llm.complete_json(
                 "Reformule ce brief pour Bruno, menuisier, en 5 lignes chaleureuses et directes. N'ajoute AUCUN "
-                "fait, chiffre ou nom absent du texte. JSON {\"texte\": str}.", b["texte"])["texte"]
+                "fait, chiffre ou nom absent du texte. JSON {\"texte\": str}.", b["texte"], tache="brief")["texte"]
         except Exception:  # noqa: BLE001
             pass
     return b
@@ -377,6 +379,27 @@ class Question(BaseModel):
 @app.post("/api/question", tags=["questions"])
 def question(q: Question):
     return graphrag.repondre(q.question)
+
+
+@app.get("/api/ia", tags=["système"])
+def ia():
+    """Le modèle branché et ce qu'il a coûté : appels, tokens, coût estimé, latence, cache, par tâche."""
+    cfg = llm.config()
+    llm.vider_journal()
+    with deps.engine.connect() as cx:
+        par_tache = [dict(r) for r in cx.execute(text(
+            "SELECT tache, COUNT(*) AS appels, SUM(CASE WHEN cache THEN 1 ELSE 0 END) AS depuis_cache, "
+            "SUM(CASE WHEN ok THEN 0 ELSE 1 END) AS erreurs, COALESCE(SUM(tokens_entree), 0) AS tokens_entree, "
+            "COALESCE(SUM(tokens_sortie), 0) AS tokens_sortie, COALESCE(SUM(cout_usd), 0) AS cout_usd, "
+            "ROUND(AVG(CASE WHEN cache THEN NULL ELSE duree_ms END)) AS duree_moy_ms "
+            "FROM llm_appel GROUP BY tache ORDER BY appels DESC")).mappings()]
+    total = sum(t["cout_usd"] for t in par_tache)
+    return dict(disponible=llm.disponible(), fournisseur=cfg["provider"], modele=cfg["model"],
+                effort=cfg["effort"], prix_par_million=dict(entree=cfg["prix_entree"], sortie=cfg["prix_sortie"]),
+                appels=sum(t["appels"] for t in par_tache), cout_total_usd=round(total, 4), par_tache=par_tache,
+                garde_fous=["le LLM lit, le code décide (TVA, prix)", "aucun prix sans validation de Bruno",
+                            "sources issues des outils, pas du modèle", "cache : jamais payé deux fois",
+                            "repli déterministe sans clé"])
 
 
 @app.get("/api/eval", tags=["questions"])
