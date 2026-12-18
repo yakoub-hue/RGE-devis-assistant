@@ -115,7 +115,7 @@ def alertes(cx, source=None, type_=None, cle=None, q=None, limite=200) -> list[d
 # ================================================================== module 4 : alertes métier
 def date_reference() -> date:
     """« Aujourd'hui » pour les calculs (DATE_REFERENCE, défaut : 14/12/2026, date d'extraction des données)."""
-    return date.fromisoformat(os.getenv("DATE_REFERENCE", "2026-12-14"))
+    return date.fromisoformat(os.getenv("DATE_REFERENCE") or "2026-12-14")
 
 
 def _d(v):

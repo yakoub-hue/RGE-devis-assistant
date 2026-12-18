@@ -8,6 +8,7 @@ en local ; en production il est déployé séparément sur Vercel et appelle cet
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import re
 import time
@@ -437,4 +438,6 @@ def graphe_stats():
 # ------------------------------------------------------------------ front servi en local
 FRONT = Path(__file__).resolve().parents[1] / "front"
 if FRONT.is_dir() and os.getenv("SERVIR_FRONT", "1") == "1":
+    # Windows peut associer .js à text/plain dans son registre : le navigateur refuse alors app.js (module).
+    mimetypes.add_type("text/javascript", ".js")
     app.mount("/", StaticFiles(directory=FRONT, html=True), name="front")

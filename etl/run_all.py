@@ -36,7 +36,7 @@ F_PLANNING = DONNEES / "01-Tableurs-de-Bruno" / "planning poses 2026.xlsx"
 F_COMPTA = DONNEES / "02-Comptabilite" / "export_compta_2026_cabinet.csv"
 CORRESP = json.loads((Path(__file__).parent / "correspondances.json").read_text(encoding="utf-8"))
 
-DATE_EXTRACTION = date.fromisoformat(os.getenv("DATE_REFERENCE", "2026-12-14"))
+DATE_EXTRACTION = date.fromisoformat(os.getenv("DATE_REFERENCE") or "2026-12-14")
 QTE_MAX = 12  # quantité max testée par ligne pour retrouver les quantités d'un devis
 
 anomalies: list[dict] = []
