@@ -1,0 +1,3 @@
+Bibliothèques embarquées (aucun CDN : le front marche hors ligne et sous Docker)
+- chart.umd.min.js : Chart.js 4.4.4, licence MIT
+- vis-network.min.js : vis-network 9.1.9, double licence Apache-2.0 / MIT

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copilote · Ateliers Michel</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script defer src="vendor/chart.umd.min.js"></script>
+  <script defer src="vendor/vis-network.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <aside class="nav">
+    <div class="marque">
+      <span class="logo" aria-hidden="true">◧</span>
+      <div><strong>Ateliers Michel</strong><small>Copilote de Bruno</small></div>
+    </div>
+    <nav>
+      <a href="#/demo" data-page="demo">▶ Parcours de démo</a>
+      <a href="#/tableau" data-page="tableau">Tableau de bord</a>
+      <a href="#/brief" data-page="brief">Brief du matin</a>
+      <a href="#/alertes" data-page="alertes">Alertes</a>
+      <a href="#/devis" data-page="devis">Devis</a>
+      <a href="#/pre-devis" data-page="pre-devis">Pré-devis</a>
+      <a href="#/questions" data-page="questions">Questions</a>
+      <a href="#/referentiel" data-page="referentiel">Référentiel</a>
+      <a href="#/graphe" data-page="graphe">Graphe</a>
+    </nav>
+    <div class="etat" id="etat">Connexion…</div>
+    <small class="fictif">Données fictives · MD5 HETIC</small>
+  </aside>
+
+  <main id="page" tabindex="-1"></main>
+
+  <dialog id="modal">
+    <button class="fermer" aria-label="Fermer" onclick="this.closest('dialog').close()">×</button>
+    <div id="modal-corps"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# Déploiement de l'API sur Render (offre gratuite) : New + > Blueprint > ce dépôt.
+# Les secrets ne sont PAS ici : Render les demande à la création (sync: false).
+services:
+  - type: web
+    name: copilote-ateliers-michel-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    # --si-absent : la base Supabase n'est remplie qu'au premier démarrage ; les saisies de Bruno sont conservées.
+    startCommand: python -m pipeline --si-absent && uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/sante
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: SERVIR_FRONT
+        value: "1"
+      - key: DATE_REFERENCE
+        value: "2026-12-14"
+      - key: CORS_ORIGINS
+        value: "https://*.vercel.app"
+      - key: DATABASE_URL          # Supabase > Connect > Session pooler (IPv4), avec le mot de passe
+        sync: false
+      - key: NEO4J_URI             # Neo4j AuraDB Free : neo4j+s://xxxx.databases.neo4j.io
+        sync: false
+      - key: NEO4J_USER
+        value: neo4j
+      - key: NEO4J_PASSWORD
+        sync: false
+      - key: LLM_API_KEY           # facultatif : sans clé, le copilote reste en mode déterministe
+        sync: false
+      - key: LLM_MODEL
+        value: gpt-6-luna
+      - key: LLM_REASONING_EFFORT
+        value: low
