@@ -4,6 +4,7 @@ Copilote d'atelier pour Bruno (Ateliers Michel, menuiserie RGE près d'Angers). 
 Toutes les données sont fictives.
 
 **Application en ligne :** https://copilote-ateliers-michel-api-ze45.onrender.com (front et API, doc `/docs`) · front Vercel facultatif
+**Vidéo de démo :** [voir la vidéo](https://drive.google.com/file/d/1iy4xCLLPXSVLRqwCl8IA-mKsTsAHsDGb/view?usp=sharing)
 **Parcours de démo :** menu « ▶ Parcours de démo » (7 étapes, 10 minutes).
 
 ## Ce que fait le copilote
