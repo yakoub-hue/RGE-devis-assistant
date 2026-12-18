@@ -32,7 +32,7 @@ Toutes les données sont fictives.
                  └──────┬──────────────────────────┬───────────────────────┬─────────────┘
                         │ SQL                      │ Cypher (bolt)         │ HTTPS
               ┌─────────▼─────────┐      ┌─────────▼──────────┐   ┌────────▼────────┐
-              │ Supabase (Postgres)│      │ Neo4j AuraDB Free  │   │ LLM GPT-6 Luna  │
+              │ Render Postgres    │      │ Neo4j AuraDB Free  │   │ LLM GPT-6 Luna  │
               │ source de vérité   │─────►│ graphe dérivé      │   │ (facultatif)    │
               └─────────▲─────────┘      └────────────────────┘   └─────────────────┘
                         │ python -m pipeline (ETL → documents → graphe)
@@ -85,10 +85,11 @@ Tout le système avec Neo4j : `docker compose up --build`, puis http://localhost
 
 ## Déployer (offres gratuites)
 
-1. **Supabase** : créer un projet, puis copier la chaîne de connexion depuis **Connect → Session pooler**. Elle passe en IPv4, ce que Render exige.
-2. **Neo4j AuraDB Free** : créer une instance, puis noter l'URI `neo4j+s://…` et le mot de passe.
-3. **Render** : **New + → Blueprint**, puis choisir ce dépôt. Le fichier `render.yaml` est lu automatiquement. Saisir `DATABASE_URL`, `NEO4J_URI`, `NEO4J_PASSWORD` et, si besoin, `LLM_API_KEY`. Le premier démarrage remplit la base ; les suivants la conservent (`--si-absent`).
-4. **Vercel** : **Add New → Project**, avec **Root Directory** = `front`. Mettre l'URL Render dans `front/config.js` (`API_URL_DEFAUT`).
+1. **Render** : **New + → Blueprint**, puis choisir ce dépôt. Le fichier `render.yaml` crée l'API (qui sert aussi le front) et sa base **Render Postgres**, reliées automatiquement (`DATABASE_URL`). Saisir seulement `LLM_API_KEY` (clé Gemini ; vide = mode sans LLM). Le premier démarrage remplit la base ; les suivants la conservent (`--si-absent`).
+2. **Neo4j AuraDB Free** (facultatif) : sans lui, le graphe est construit en mémoire. Pour l'activer, ajouter `NEO4J_URI` (`neo4j+s://…`), `NEO4J_USER` et `NEO4J_PASSWORD` dans **Environment** sur Render.
+3. **Vercel** (facultatif, le front est déjà servi par Render) : **Add New → Project**, avec **Root Directory** = `front`. Mettre l'URL Render dans `front/config.js` (`API_URL_DEFAUT`).
+
+La base Render Postgres gratuite expire 30 jours après sa création (14 jours de grâce pour passer en payant, puis suppression, sans sauvegarde). Une base neuve et vide est remplie à nouveau au démarrage suivant de l'API ; seules les saisies faites dans l'interface sont perdues.
 
 Aucun secret n'est dans le dépôt : tout passe par les variables d'environnement (`.env` local, réglages Render).
 

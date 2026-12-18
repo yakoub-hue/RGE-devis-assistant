@@ -1,13 +1,14 @@
-# Déploiement de l'API sur Render (offre gratuite) : New + > Blueprint > ce dépôt.
+# Déploiement complet sur Render (offre gratuite) : New + > Blueprint > ce dépôt.
+# Crée l'API (qui sert aussi le front) et sa base Render Postgres, reliées par le réseau privé de Render.
 # Les secrets ne sont PAS ici : Render les demande à la création (sync: false).
 services:
   - type: web
     name: copilote-ateliers-michel-api
     runtime: python
     plan: free
-    region: frankfurt
+    region: frankfurt              # même région que la base : connexion interne
     buildCommand: pip install -r requirements.txt
-    # --si-absent : la base Supabase n'est remplie qu'au premier démarrage ; les saisies de Bruno sont conservées.
+    # --si-absent : la base n'est remplie qu'au premier démarrage ; les saisies de Bruno sont conservées.
     startCommand: python -m pipeline --si-absent && uvicorn api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/sante
     envVars:
@@ -19,17 +20,25 @@ services:
         value: "2026-12-14"
       - key: CORS_ORIGINS
         value: "https://*.vercel.app"
-      - key: DATABASE_URL          # Supabase > Connect > Session pooler (IPv4), avec le mot de passe
+      - key: DATABASE_URL          # adresse interne de la base Render Postgres ci-dessous
+        fromDatabase:
+          name: copilote-ateliers-michel-db
+          property: connectionString
+      - key: LLM_API_KEY           # clé Gemini (aistudio.google.com) ; vide = mode déterministe, sans LLM
         sync: false
-      - key: NEO4J_URI             # Neo4j AuraDB Free : neo4j+s://xxxx.databases.neo4j.io
-        sync: false
-      - key: NEO4J_USER
-        value: neo4j
-      - key: NEO4J_PASSWORD
-        sync: false
-      - key: LLM_API_KEY           # facultatif : sans clé, le copilote reste en mode déterministe
-        sync: false
-      - key: LLM_MODEL
-        value: gpt-6-luna
-      - key: LLM_REASONING_EFFORT
-        value: low
+      - key: LLM_BASE_URL          # Gemini par son point d'accès compatible OpenAI
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL             # GPT-6 Luna : LLM_MODEL=gpt-6-luna, LLM_BASE_URL=https://api.openai.com/v1
+        value: gemini-3.5-flash-lite
+      # Neo4j facultatif : sans NEO4J_URI, le graphe est construit en mémoire. Pour AuraDB, ajouter
+      # NEO4J_URI, NEO4J_USER et NEO4J_PASSWORD dans Environment sur Render.
+
+databases:
+  # Offre gratuite : 1 Go, sans sauvegarde, expire 30 jours après sa création (14 jours de grâce pour passer
+  # en payant, puis suppression). Une base neuve et vide est remplie à nouveau au démarrage suivant de l'API.
+  - name: copilote-ateliers-michel-db
+    plan: free
+    region: frankfurt
+    databaseName: ateliers_michel
+    user: bruno
+    ipAllowList: []                # aucune connexion depuis Internet : seule l'API Render y accède
