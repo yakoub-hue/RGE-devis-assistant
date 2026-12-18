@@ -57,7 +57,7 @@ _RE_DMY = re.compile(r"^(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?$")
 def parse_date(v, annee_defaut: int = ANNEE_PAR_DEFAUT) -> tuple[date | None, bool]:
     """Renvoie (date, annee_supposee).
 
-    Formats vus chez Bruno : datetime Excel, '17/02/2026', '17-10-26', '11/10' (sans année).
+    Formats vus chez Bruno : datetime Excel, '17/02/2026', '17-10-26', '11/10' (sans année), '2026-12-31' (ISO).
     """
     if v is None or v == "":
         return None, False
@@ -66,6 +66,11 @@ def parse_date(v, annee_defaut: int = ANNEE_PAR_DEFAUT) -> tuple[date | None, bo
     if isinstance(v, date):
         return v, False
     s = str(v).strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):  # 2026-12-31 (onglet Accords du référentiel)
+        try:
+            return date.fromisoformat(s), False
+        except ValueError:
+            return None, False
     if re.fullmatch(r"\d{8}", s):  # 20261022 (export compta)
         try:
             return datetime.strptime(s, "%Y%m%d").date(), False

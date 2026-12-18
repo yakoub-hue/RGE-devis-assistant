@@ -2,3 +2,11 @@ openpyxl>=3.1
 SQLAlchemy>=2.0
 psycopg[binary]>=3.1   # uniquement pour Supabase/PostgreSQL
 pytest>=8
+# étape 2
+pdfplumber>=0.11       # anciens devis PDF (texte natif)
+httpx>=0.27            # appels LLM (sans SDK)
+neo4j>=5.20            # graphe de connaissances
+python-dotenv>=1.0
+# étape 3
+fastapi>=0.115
+uvicorn[standard]>=0.30

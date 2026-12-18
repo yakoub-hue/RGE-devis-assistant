@@ -1,0 +1,21 @@
+{
+  "_info": "Vérité terrain des 6 factures scannées, transcrites et vérifiées à la main (somme des lignes = total HT, TVA 20 % recalculée). Sert (1) à évaluer l'extraction LLM (python -m extract.eval_factures) et (2) de repli quand aucune clé LLM n'est configurée. Clé = numéro présent dans le nom du fichier.",
+  "20260156": {"fournisseur_brut": "KPRO Menuiseries", "numero": "FA4288", "date": "2026-01-27",
+    "lignes": [["FENPVC2V", "Fenêtre PVC 2 vantaux", 6, 394.97], ["PF PVC", "Porte-fenêtre PVC", 6, 587.50], ["FEN-BOIS-2V", "Fenêtre bois 2 vantaux", 7, 496.70]],
+    "total_ht": 9371.72, "tva_pct": 20, "total_ttc": 11246.06, "mention": null},
+  "20260569": {"fournisseur_brut": "MENUIZ'OUEST", "numero": "F-1123", "date": "2026-02-22",
+    "lignes": [["BAIE ALU 240", "Baie coulissante alu 240", 8, 1548.72], ["FEN BOIS 2V", "Fenêtre bois 2 vantaux", 1, 499.47], ["PF PVC", "Porte-fenêtre PVC", 4, 598.80]],
+    "total_ht": 15284.43, "tva_pct": 20, "total_ttc": 18341.32, "mention": null},
+  "20260452": {"fournisseur_brut": "MENUIZ'OUEST", "numero": "FA5369", "date": "2026-04-27",
+    "lignes": [["FEN-ALU-1V", "Fenêtre alu 1 vantail", 2, 367.68], ["PF-PVC", "Porte-fenêtre PVC", 8, 567.58], ["VR-ELEC", "Volet roulant électrique", 6, 312.76], ["FEN-BOIS-2V", "Fenêtre bois 2 vantaux", 4, 492.49], ["VB-BOIS", "Volet battant bois", 3, 231.89]],
+    "total_ht": 9818.19, "tva_pct": 20, "total_ttc": 11781.83, "mention": "voir avoir"},
+  "20260256": {"fournisseur_brut": "FENÊTRALU SAS", "numero": "FA9615", "date": "2026-09-26",
+    "lignes": [["FEN BOIS 2V", "Fenêtre bois 2 vantaux", 1, 475.95], ["VBBOIS", "Volet battant bois", 8, 215.69], ["PFPVC", "Porte-fenêtre PVC", 6, 572.65]],
+    "total_ht": 5637.37, "tva_pct": 20, "total_ttc": 6764.84, "mention": "voir avoir"},
+  "20260392": {"fournisseur_brut": "MENUIZ'OUEST", "numero": "F-9694", "date": "2026-03-17",
+    "lignes": [["FEN PVC 2V", "Fenêtre PVC 2 vantaux", 6, 379.79], ["BAIE ALU 240", "Baie coulissante alu 240", 3, 1502.35]],
+    "total_ht": 6785.79, "tva_pct": 20, "total_ttc": 8142.95, "mention": "PAYÉ"},
+  "20260695": {"fournisseur_brut": "KPRO Menuiseries", "numero": "2026/5758", "date": "2026-09-01",
+    "lignes": [["FEN-PVC-2V", "Fenêtre PVC 2 vantaux", 4, 364.91], ["PF-PVC", "Porte-fenêtre PVC", 7, 600.02], ["VB-BOIS", "Volet battant bois", 7, 236.76]],
+    "total_ht": 7317.10, "tva_pct": 20, "total_ttc": 8780.52, "mention": "payé chq 12/03"}
+}
