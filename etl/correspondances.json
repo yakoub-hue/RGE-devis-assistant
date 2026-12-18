@@ -1,0 +1,20 @@
+{
+  "_info": "Correspondances proposées entre le vocabulaire de Bruno et le référentiel officiel. a_valider=true tant que Bruno n'a pas confirmé.",
+  "produits": {
+    "Fenêtre PVC 2 vantaux":     {"ref": "PVC-FEN-CONF-04",  "confiance": "haute"},
+    "Fenêtre alu 1 vantail":     {"ref": "KL-FEN-ALU-01",    "confiance": "moyenne", "note": "le référentiel ne connaît que la version 2 vantaux"},
+    "Baie coulissante alu 240":  {"ref": "KL-BAIE-ALU-02",   "confiance": "moyenne", "note": "référentiel en 215 cm, Bruno vend du 240"},
+    "Porte-fenêtre PVC":         {"ref": "PVC-PORTE-FEN-05", "confiance": "haute"},
+    "Porte d'entrée alu":        {"ref": "KL-PORTE-ALU-03",  "confiance": "haute"},
+    "Volet roulant électrique":  {"ref": "VR-ELEC-SOMFY-09", "confiance": "haute"},
+    "Fenêtre bois 2 vantaux":    {"ref": "BOIS-FEN-CHENE-06","confiance": "moyenne", "note": "chêne (fabrication) ou mélèze (Millet) ?"},
+    "Volet battant bois":        {"ref": null,               "confiance": "aucune", "note": "absent du référentiel"}
+  },
+  "fournisseurs": {
+    "kpro":          "K-Line",
+    "fenetralu":     null,
+    "menuiz ouest":  null,
+    "point p":       null,
+    "leroy":         null
+  }
+}
