@@ -3,7 +3,7 @@
 Copilote d'atelier pour Bruno (Ateliers Michel, menuiserie RGE près d'Angers). Projet MD5 Data & IA, HETIC, semaine du 14/12/2026.
 Toutes les données sont fictives.
 
-**Application en ligne :** `https://<votre-projet>.vercel.app` (front) · `https://copilote-ateliers-michel-api.onrender.com` (API, doc `/docs`)
+**Application en ligne :** https://copilote-ateliers-michel-api-ze45.onrender.com (front et API, doc `/docs`) · front Vercel facultatif
 **Parcours de démo :** menu « ▶ Parcours de démo » (7 étapes, 10 minutes).
 
 ## Ce que fait le copilote
